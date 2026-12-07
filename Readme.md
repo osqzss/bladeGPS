@@ -15,7 +15,7 @@ Options:
   -T <date,time>   Overwrite TOC and TOE to scenario start time
   -d <duration>    Duration [sec] (max: 86400)
   -x <XB number>   Enable XB board, e.g. '-x 200' for XB200
-  -a <tx_gain>     TX gain [dB] above the minimum output level (default: 0)
+  -a <tx_gain>     TX gain [dB] (default: 0, use 50 dB external attenuator)
   -m <elv_mask>    Elevation mask [deg] (default: 0)
   -i               Interactive mode: North='w', South='s', East='d', West='a'
   -I               Disable ionospheric delay for spacecraft scenario
