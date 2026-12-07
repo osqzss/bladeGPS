@@ -17,7 +17,12 @@
 #define TX_FREQUENCY	1575420000
 #define TX_SAMPLERATE	2600000
 #define TX_BANDWIDTH	2500000
-#define TX_GAIN		-5
+// Overall TX gain (libbladeRF scale, 60 dB ~= 0 dBm output).
+// The reference level is the bladeRF1 minimum (TXVGA1=-35 dB, TXVGA2=0 dB),
+// and the -a option adds a positive gain on top of it: G = TX_GAIN_REF + a.
+// The same G gives roughly the same output level on bladeRF1 and bladeRF2.
+#define TX_GAIN_REF	17
+#define TX_GAIN		0
 
 #define NUM_BUFFERS			32
 #define SAMPLES_PER_BUFFER	(32 * 1024)

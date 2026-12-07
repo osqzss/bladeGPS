@@ -1,7 +1,7 @@
 # bladeGPS
 
 Very crude experimental implementation of [gps-sdr-sim](https://github.com/osqzss/gps-sdr-sim) for real-time signal generation.
-The code works with bladeRF and has been tested on Windows 10 and Ubuntu 20.04.
+The code works with bladeRF (x40/x115) and bladeRF 2.0 micro (xA4/xA9), and has been tested on Windows 10 and Ubuntu 20.04.
 
 ```
 Usage: bladegps [options]
@@ -15,7 +15,7 @@ Options:
   -T <date,time>   Overwrite TOC and TOE to scenario start time
   -d <duration>    Duration [sec] (max: 86400)
   -x <XB number>   Enable XB board, e.g. '-x 200' for XB200
-  -a <tx_gain>     TX Gain (default: -5)
+  -a <tx_gain>     TX gain [dB] (default: 0, use 50 dB external attenuator)
   -m <elv_mask>    Elevation mask [deg] (default: 0)
   -i               Interactive mode: North='w', South='s', East='d', West='a'
   -I               Disable ionospheric delay for spacecraft scenario
@@ -33,23 +33,16 @@ Notes:
   troposphere model, so this keeps the computed position at the commanded
   height. Use `-N` to turn it off (the behavior of older versions).
 
-### Getting a navigation file
+### TX gain
 
-`get_brdc.sh` downloads the latest daily GPS broadcast ephemeris
-(`brdcDDD0.YYn`, RINEX 2) from the ESA GSSC FTP server. It starts from today
-(UTC) and goes back one day at a time until it finds a file. It prints the path
-of the file and makes a `brdc_latest.n` link to it.
+The `-a` option sets the TX gain in dB above the minimum output level of bladeRF
+(TXVGA1 = -35 dB, TXVGA2 = 0 dB, i.e. libbladeRF overall gain 17 dB).
+The default is 0 dB, and the same value gives roughly the same output level on
+bladeRF and bladeRF 2.0 micro. Negative values are treated as 0.
+The maximum is 56 dB on bladeRF and 49 dB on bladeRF 2.0 micro.
 
-    $ ./get_brdc.sh [-d DIR] [-n MAXDAYS] [-k]
-
-    -d DIR      Output directory (default: current directory)
-    -n MAXDAYS  How many days back to search (default: 3)
-    -k          Keep the .gz file after decompression
-
-Example:
-
-    $ ./get_brdc.sh
-    $ ./bladegps -e brdc_latest.n -l 35.274,137.014,100
+At the default level, an external attenuator of about 50 dB between bladeRF 
+and the receiver gives a typical received signal strength.
 
 ### Build on Windows with Visual Studio
 
