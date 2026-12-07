@@ -182,8 +182,10 @@ void usage(void)
 		"  -d <duration>    Duration [sec] (max: %.0f)\n"
 		"  -x <XB number>   Enable XB board, e.g. '-x 200' for XB200\n"
 		"  -a <tx_gain>     TX Gain (default: %d)\n"
+		"  -m <elv_mask>    Elevation mask [deg] (default: 0)\n"
 		"  -i               Interactive mode: North='%c', South='%c', East='%c', West='%c'\n"
 		"  -I               Disable ionospheric delay for spacecraft scenario\n"
+		"  -N               Disable tropospheric delay\n"
 		"  -p               Disable path loss and hold power level constant\n",
 		((double)USER_MOTION_SIZE)/10.0, 
 		TX_GAIN,
@@ -230,9 +232,11 @@ int main(int argc, char *argv[])
 	s.opt.interactive = FALSE;
 	s.opt.timeoverwrite = FALSE;
 	s.opt.iono_enable = TRUE;
+	s.opt.tropo_enable = TRUE;
+	s.opt.elvmask = 0.0;
 	s.opt.path_loss_enable = TRUE;
 
-	while ((result=getopt(argc,argv,"e:y:u:g:l:T:t:d:x:a:iIp"))!=-1)
+	while ((result=getopt(argc,argv,"e:y:u:g:l:T:t:d:x:a:m:iINp"))!=-1)
 	{
 		switch (result)
 		{
@@ -310,11 +314,22 @@ int main(int argc, char *argv[])
 			if (tx_gain>0)
 				tx_gain *= -1;
 			break;
+		case 'm':
+			s.opt.elvmask = atof(optarg);
+			if (s.opt.elvmask<0.0 || s.opt.elvmask>90.0)
+			{
+				printf("ERROR: Invalid elevation mask.\n");
+				exit(1);
+			}
+			break;
 		case 'i':
 			s.opt.interactive = TRUE;
 			break;
 		case 'I':
 			s.opt.iono_enable = FALSE; // Disable ionospheric correction
+			break;
+		case 'N':
+			s.opt.tropo_enable = FALSE; // Disable tropospheric delay
 			break;
 		case 'p':
 			s.opt.path_loss_enable = FALSE; // Disable path loss

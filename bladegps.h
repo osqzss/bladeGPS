@@ -59,6 +59,8 @@ typedef struct {
 	int interactive;
 	int timeoverwrite;
 	int iono_enable;
+	int tropo_enable;
+	double elvmask;
 	int path_loss_enable;
 } option_t;
 

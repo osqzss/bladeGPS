@@ -1484,13 +1484,48 @@ double ionosphericDelay(const ionoutc_t *ionoutc, gpstime_t g, double *llh, doub
 	return (iono_delay);
 }
 
+/*! \brief Compute the slant tropospheric delay
+ *  Saastamoinen model with a standard atmosphere (relative humidity 0.7),
+ *  the same formula as RTKLIB tropmodel(). Receivers apply a similar model,
+ *  so the delay must be present in the simulated pseudorange.
+ *  \param[in] llh Receiver position (latitude and longitude in radians,
+ *             ellipsoidal height in meters)
+ *  \param[in] azel Azimuth and elevation angles in radians
+ *  \returns Slant tropospheric delay in meters (0 for el <= 0 or a height
+ *           outside -100 m to 10 km)
+ */
+double tropoDelay(const double *llh, const double *azel)
+{
+	const double humi = 0.7;
+	double hgt,pres,temp,e,z,trph,trpw;
+
+	if (azel[1]<=0.0 || llh[2]<-100.0 || llh[2]>1.0e4)
+		return (0.0);
+
+	hgt = llh[2]<0.0 ? 0.0 : llh[2];
+
+	// Standard atmosphere
+	pres = 1013.25*pow(1.0 - 2.2557e-5*hgt, 5.2568);
+	temp = 15.0 - 6.5e-3*hgt + 273.16;
+	e = 6.108*humi*exp((17.15*temp - 4684.0)/(temp - 38.45));
+
+	// Saastamoinen model
+	z = PI/2.0 - azel[1];
+	trph = 0.0022768*pres/(1.0 - 0.00266*cos(2.0*llh[0]) - 0.00028*hgt/1.0e3)/cos(z);
+	trpw = 0.002277*(1255.0/temp + 0.05)*e/cos(z);
+
+	return (trph + trpw);
+}
+
 /*! \brief Compute range between a satellite and the receiver
  *  \param[out] rho The computed range
  *  \param[in] eph Ephemeris data of the satellite
+ *  \param[in] ionoutc Ionospheric parameters (and enable flag)
+ *  \param[in] tropoEnable Add the tropospheric delay if TRUE
  *  \param[in] g GPS time at time of receiving the signal
  *  \param[in] xyz position of the receiver
  */
-void computeRange(range_t *rho, ephem_t eph, ionoutc_t *ionoutc, gpstime_t g, double xyz[])
+void computeRange(range_t *rho, ephem_t eph, ionoutc_t *ionoutc, int tropoEnable, gpstime_t g, double xyz[])
 {
 	double pos[3],vel[3],clk[2];
 	double los[3];
@@ -1545,6 +1580,12 @@ void computeRange(range_t *rho, ephem_t eph, ionoutc_t *ionoutc, gpstime_t g, do
 	// Add ionospheric delay
 	rho->iono_delay = ionosphericDelay(ionoutc, g, llh, rho->azel);
 	rho->range += rho->iono_delay;
+
+	// Add tropospheric delay
+	rho->tropo_delay = 0.0;
+	if (tropoEnable==TRUE)
+		rho->tropo_delay = tropoDelay(llh, rho->azel);
+	rho->range += rho->tropo_delay;
 
 	return;
 }
@@ -1824,7 +1865,7 @@ int checkSatVisibility(ephem_t eph, gpstime_t g, double *xyz, double elvMask, do
 	return (0); // Invisible
 }
 
-int allocateChannel(channel_t *chan, ephem_t *eph, ionoutc_t ionoutc, almanac_t *alm, gpstime_t grx, double *xyz, double elvMask)
+int allocateChannel(channel_t *chan, ephem_t *eph, ionoutc_t ionoutc, int tropoEnable, almanac_t *alm, gpstime_t grx, double *xyz, double elvMask)
 {
 	int nsat=0;
 	int i,sv;
@@ -1850,7 +1891,7 @@ int allocateChannel(channel_t *chan, ephem_t *eph, ionoutc_t ionoutc, almanac_t 
 	// Allocate channel
 	for (sv=0; sv<MAX_SAT; sv++)
 	{
-		if(checkSatVisibility(eph[sv], grx, xyz, 0.0, azel)==1)
+		if(checkSatVisibility(eph[sv], grx, xyz, elvMask, azel)==1)
 		{
 			nsat++; // Number of visible satellites
 
@@ -1877,13 +1918,13 @@ int allocateChannel(channel_t *chan, ephem_t *eph, ionoutc_t ionoutc, almanac_t 
 						generateNavMsg(grx, &chan[i], 1);
 
 						// Initialize pseudorange
-						computeRange(&rho, eph[sv], &ionoutc, grx, xyz);
+						computeRange(&rho, eph[sv], &ionoutc, tropoEnable, grx, xyz);
 						chan[i].rho0 = rho;
 
 						// Initialize carrier phase
 						r_xyz = rho.range;
 
-						computeRange(&rho, eph[sv], &ionoutc, grx, ref);
+						computeRange(&rho, eph[sv], &ionoutc, tropoEnable, grx, ref);
 						r_ref = rho.range;
 
 						phase_ini = (2.0*r_ref - r_xyz)/LAMBDA_L1;
@@ -1972,7 +2013,7 @@ void *gps_task(void *arg)
 	
 	int i,j;
 	channel_t chan[MAX_CHAN];
-	double elvmask = 0.0; // in degree
+	double elvmask; // in degree
 
 	int ip,qp;
 	int iTable;
@@ -2013,6 +2054,7 @@ void *gps_task(void *arg)
 	int timeoverwrite = FALSE; // Overwirte the TOC and TOE in the RINEX file
 	
 	ionoutc_t ionoutc;
+	int tropo_enable;
 
 	char almfile[MAX_CHAR];
 	almanac_t alm[MAX_SAT];
@@ -2057,6 +2099,8 @@ void *gps_task(void *arg)
 	timeoverwrite = s->opt.timeoverwrite;
 
 	ionoutc.enable = s->opt.iono_enable;
+	tropo_enable = s->opt.tropo_enable;
+	elvmask = s->opt.elvmask;
 
 	gmin = g0;
 	gmax = g0;
@@ -2343,13 +2387,14 @@ void *gps_task(void *arg)
 	grx = incGpsTime(g0, 0.0);
 
 	// Allocate visible satellites
-	allocateChannel(chan, eph[ieph], ionoutc, alm, grx, xyz[0], elvmask);
+	allocateChannel(chan, eph[ieph], ionoutc, tropo_enable, alm, grx, xyz[0], elvmask);
 
 	for(i=0; i<MAX_CHAN; i++)
 	{
 		if (chan[i].prn>0)
-			printf("%02d %6.1f %5.1f %11.1f %5.1f\n", chan[i].prn, 
-				chan[i].azel[0]*R2D, chan[i].azel[1]*R2D, chan[i].rho0.d, chan[i].rho0.iono_delay);
+			printf("%02d %6.1f %5.1f %11.1f %5.1f %5.1f\n", chan[i].prn, 
+				chan[i].azel[0]*R2D, chan[i].azel[1]*R2D, chan[i].rho0.d, chan[i].rho0.iono_delay,
+				chan[i].rho0.tropo_delay);
 	}
 
 	////////////////////////////////////////////////////////////
@@ -2464,7 +2509,7 @@ void *gps_task(void *arg)
 				sv = chan[i].prn-1;
 
 				// Current pseudorange
-				computeRange(&rho, eph[ieph][sv], &ionoutc, grx, xyz[iumd]);
+				computeRange(&rho, eph[ieph][sv], &ionoutc, tropo_enable, grx, xyz[iumd]);
 				chan[i].azel[0] = rho.azel[0];
 				chan[i].azel[1] = rho.azel[1];
 
@@ -2615,7 +2660,7 @@ void *gps_task(void *arg)
 			}
 
 			// Update channel allocation
-			allocateChannel(chan, eph[ieph], ionoutc, alm, grx, xyz[iumd], elvmask);
+			allocateChannel(chan, eph[ieph], ionoutc, tropo_enable, alm, grx, xyz[iumd], elvmask);
 
 			// Show ditails about simulated channels
 			if (verb)
@@ -2630,8 +2675,9 @@ void *gps_task(void *arg)
 				for (i=0; i<MAX_CHAN; i++)
 				{
 					if (chan[i].prn>0)
-						printf("%02d %6.1f %5.1f %11.1f %5.1f\n", chan[i].prn,
-							chan[i].azel[0]*R2D, chan[i].azel[1]*R2D, chan[i].rho0.d, chan[i].rho0.iono_delay);
+						printf("%02d %6.1f %5.1f %11.1f %5.1f %5.1f\n", chan[i].prn,
+							chan[i].azel[0]*R2D, chan[i].azel[1]*R2D, chan[i].rho0.d, chan[i].rho0.iono_delay,
+							chan[i].rho0.tropo_delay);
 				}
 			}
 		}
