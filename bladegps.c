@@ -181,7 +181,7 @@ void usage(void)
 		"  -T <date,time>   Overwrite TOC and TOE to scenario start time\n"
 		"  -d <duration>    Duration [sec] (max: %.0f)\n"
 		"  -x <XB number>   Enable XB board, e.g. '-x 200' for XB200\n"
-		"  -a <tx_gain>     TX Gain (default: %d)\n"
+		"  -a <tx_gain>     TX gain [dB] above the minimum output level (default: %d)\n"
 		"  -m <elv_mask>    Elevation mask [deg] (default: 0)\n"
 		"  -i               Interactive mode: North='%c', South='%c', East='%c', West='%c'\n"
 		"  -I               Disable ionospheric delay for spacecraft scenario\n"
@@ -198,6 +198,7 @@ int main(int argc, char *argv[])
 {
 	sim_t s;
 	char *devstr = NULL;
+	const char *board_name = NULL;
 	int xb_board=0;
 
 	int result;
@@ -207,7 +208,8 @@ int main(int argc, char *argv[])
 	const struct bladerf_range *range = NULL;
 	double min_gain;
 	double max_gain;
-	int tx_gain = TX_GAIN;
+	int tx_gain = TX_GAIN; // gain above TX_GAIN_REF given by -a
+	int overall_gain = TX_GAIN_REF;
 	bladerf_channel tx_channel = BLADERF_CHANNEL_TX(0);
 	
 	if (argc<3)
@@ -311,8 +313,11 @@ int main(int argc, char *argv[])
 			break;
 		case 'a':
 			tx_gain = atoi(optarg);
-			if (tx_gain>0)
-				tx_gain *= -1;
+			if (tx_gain<0)
+			{
+				fprintf(stderr, "WARNING: TX gain must be zero or positive. Using 0 dB (minimum output level).\n");
+				tx_gain = 0;
+			}
 			break;
 		case 'm':
 			s.opt.elvmask = atof(optarg);
@@ -381,6 +386,14 @@ int main(int argc, char *argv[])
 	s.status = bladerf_open(&s.tx.dev, devstr);
 	if (s.status != 0) {
 		fprintf(stderr, "Failed to open device: %s\n", bladerf_strerror(s.status));
+		goto out;
+	}
+
+	board_name = bladerf_get_board_name(s.tx.dev);
+	printf("Board: %s\n", board_name);
+
+	if (xb_board != 0 && strcmp(board_name, "bladerf1") != 0) {
+		fprintf(stderr, "Expansion boards (XB) are supported only on bladeRF1 (x40/x115).\n");
 		goto out;
 	}
 
@@ -460,19 +473,26 @@ int main(int argc, char *argv[])
     		min_gain = range->min * range->scale;
     		max_gain = range->max * range->scale;
     		printf("TX gain range: [%g dB, %g dB] \n",min_gain, max_gain);
-    		if (tx_gain < min_gain)
-			tx_gain = min_gain;
-		else if (tx_gain > max_gain)
-			tx_gain = max_gain;
+
+		// Overall gain relative to the bladeRF1 minimum output level
+		overall_gain = TX_GAIN_REF + tx_gain;
+		if (overall_gain > (int)floor(max_gain)) {
+			overall_gain = (int)floor(max_gain);
+			fprintf(stderr, "WARNING: TX gain limited to %d dB on this board.\n", overall_gain - TX_GAIN_REF);
+		}
+		else if (overall_gain < (int)ceil(min_gain)) {
+			overall_gain = (int)ceil(min_gain);
+		}
     	}
 
-	s.status = bladerf_set_gain(s.tx.dev, tx_channel, tx_gain);
+	s.status = bladerf_set_gain(s.tx.dev, tx_channel, overall_gain);
 	if (s.status != 0) {
 		fprintf(stderr, "Failed to set gain: %s\n", bladerf_strerror(s.status));
 		goto out;
 	}
 	else {
-		printf("TX gain: %d dB\n", tx_gain);
+		printf("TX gain: +%d dB above minimum level (overall gain %d dB)\n",
+			overall_gain - TX_GAIN_REF, overall_gain);
 	}
 
 	// Start GPS task.

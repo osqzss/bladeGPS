@@ -2593,6 +2593,12 @@ void *gps_task(void *arg)
 			i_acc = (i_acc+64)>>7;
 			q_acc = (q_acc+64)>>7;
 
+			// Keep samples within the SC16_Q11 range [-2048, 2047]
+			if (i_acc > 2047) i_acc = 2047;
+			else if (i_acc < -2048) i_acc = -2048;
+			if (q_acc > 2047) q_acc = 2047;
+			else if (q_acc < -2048) q_acc = -2048;
+
 			// Store I/Q samples into buffer
 			iq_buff[isamp*2] = (short)i_acc;
 			iq_buff[isamp*2+1] = (short)q_acc;
