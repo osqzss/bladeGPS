@@ -14,11 +14,42 @@ Options:
   -t <date,time>   Scenario start time YYYY/MM/DD,hh:mm:ss
   -T <date,time>   Overwrite TOC and TOE to scenario start time
   -d <duration>    Duration [sec] (max: 86400)
-  -x <XB_number>   Enable XB board, e.g. '-x 200' for XB200
+  -x <XB number>   Enable XB board, e.g. '-x 200' for XB200
+  -a <tx_gain>     TX Gain (default: -5)
+  -m <elv_mask>    Elevation mask [deg] (default: 0)
   -i               Interactive mode: North='w', South='s', East='d', West='a'
   -I               Disable ionospheric delay for spacecraft scenario
+  -N               Disable tropospheric delay
   -p               Disable path loss and hold power level constant
 ```
+
+Notes:
+- Without `-l`, `-u` or `-g`, the static location defaults to
+  40.7850916,-73.968285,100.
+- Without `-t`, the scenario starts at the first ephemeris epoch in the
+  navigation file.
+- The pseudorange includes a Saastamoinen tropospheric delay by default, as
+  well as the Klobuchar ionospheric delay. GNSS receivers apply their own
+  troposphere model, so this keeps the computed position at the commanded
+  height. Use `-N` to turn it off (the behavior of older versions).
+
+### Getting a navigation file
+
+`get_brdc.sh` downloads the latest daily GPS broadcast ephemeris
+(`brdcDDD0.YYn`, RINEX 2) from the ESA GSSC FTP server. It starts from today
+(UTC) and goes back one day at a time until it finds a file. It prints the path
+of the file and makes a `brdc_latest.n` link to it.
+
+    $ ./get_brdc.sh [-d DIR] [-n MAXDAYS] [-k]
+
+    -d DIR      Output directory (default: current directory)
+    -n MAXDAYS  How many days back to search (default: 3)
+    -k          Keep the .gz file after decompression
+
+Example:
+
+    $ ./get_brdc.sh
+    $ ./bladegps -e brdc_latest.n -l 35.274,137.014,100
 
 ### Build on Windows with Visual Studio
 
@@ -40,7 +71,7 @@ Follow the instructions at [Nuand wiki page](https://github.com/Nuand/bladeRF/wi
     * __pthreadVC2.lib__
     * __bladeRF.lib__
 7. Select __Release__ in the _Solution Configurations_ drop-down list
-8. Select __X64__ in the _Sofution Platforms_ drop-down list
+8. Select __X64__ in the _Solution Platforms_ drop-down list
 9. Run `Build -> Build Solution`
 
 After a successful build, you can find the executable in the __Release__ folder. You should put the copies of the following DLLs in the same folder to run the code:
@@ -111,7 +142,7 @@ After a successful build, you can find the executable in the __Release__ folder.
 10. Compile for \_MACOSX with OpenMP path and build bladeGPS
 
         $ cd ../../../bladeGPS
-        $ make CFLAGS=”-I/opt/local/include/libomp _MACOSX”
+        $ make CFLAGS="-I/opt/local/include/libomp -D_MACOSX"
 
 ### Docker 
 

@@ -52,3 +52,6 @@ bladegps
 
 #FPGA images
 external/
+
+# Makefile
+*.d

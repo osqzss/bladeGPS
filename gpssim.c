@@ -1929,7 +1929,7 @@ int allocateChannel(channel_t *chan, ephem_t *eph, ionoutc_t ionoutc, int tropoE
 
 						phase_ini = (2.0*r_ref - r_xyz)/LAMBDA_L1;
 						phase_ini -= floor(phase_ini);
-						chan[i].carr_phase = (unsigned int)(512 * 65536.0 * phase_ini);
+						chan[i].carr_phase = (uint64_t)(phase_ini * 4294967296.0) << 32;
 
 						// Done.
 						break;
@@ -2515,7 +2515,9 @@ void *gps_task(void *arg)
 
 				// Update code phase and data bit counters
 				computeCodePhase(&chan[i], rho, 0.1);
-				chan[i].carr_phasestep = (int)(512 * 65536.0 * chan[i].f_carr * delt);
+				// 64-bit phase step, rounded: 2.6e6/2^64 Hz resolution instead of
+				// 0.0775 Hz truncated toward zero (14.7 mm/s code-carrier divergence)
+				chan[i].carr_phasestep = (int64_t)llround(ldexp(chan[i].f_carr * delt, 64));
 
 				// Path loss
 				path_loss = 20200000.0/rho.d;
@@ -2541,7 +2543,7 @@ void *gps_task(void *arg)
 			{
 				if (chan[i].prn>0)
 				{
-					iTable = (chan[i].carr_phase >> 16) & 511;
+					iTable = (int)(chan[i].carr_phase >> 55); // top 9 bits
 
 					ip = chan[i].dataBit * chan[i].codeCA * cosTable512[iTable] * gain[i];
 					qp = chan[i].dataBit * chan[i].codeCA * sinTable512[iTable] * gain[i];
@@ -2583,7 +2585,7 @@ void *gps_task(void *arg)
 					chan[i].codeCA = chan[i].ca[(int)chan[i].code_phase]*2-1;
 
 					// Update carrier phase
-					chan[i].carr_phase += chan[i].carr_phasestep;
+					chan[i].carr_phase += (uint64_t)chan[i].carr_phasestep; // wraps mod 1 cycle
 				}
 			}
 
