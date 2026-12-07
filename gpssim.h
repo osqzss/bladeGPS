@@ -1,6 +1,8 @@
 #ifndef GPSSIM_H
 #define GPSSIM_H
 
+#include <stdint.h>
+
 #ifndef TRUE
 #define TRUE	(1)
 #endif
@@ -183,8 +185,8 @@ typedef struct
 	int ca[CA_SEQ_LEN]; /*< C/A Sequence */
 	double f_carr;	/*< Carrier frequency */
 	double f_code;	/*< Code frequency */
-	unsigned int carr_phase; /*< Carrier phase */
-	int carr_phasestep;	/*< Carrier phasestep */
+	uint64_t carr_phase; /*< Carrier phase, 1 cycle = 2^64 */
+	int64_t carr_phasestep;	/*< Carrier phase step per sample, 1 cycle = 2^64 */
 	double code_phase; /*< Code phase */
 	gpstime_t g0;	/*!< GPS time at start */
 	unsigned long sbf[N_SBF_PAGE][N_DWRD_SBF]; /*!< current subframe */
